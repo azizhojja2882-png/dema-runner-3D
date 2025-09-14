@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3D Runner</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; }
+    canvas { display: block; }
+
+    /* Меню */
+    #menu, #gameover {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      font-family: sans-serif;
+      z-index: 10;
+    }
+    button {
+      padding: 10px 20px;
+      margin-top: 20px;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="menu">
+    <h1>3D Runner</h1>
+    <button onclick="startGame()">Start Game</button>
+  </div>
+  <div id="gameover" style="display:none;">
+    <h1>Game Over</h1>
+    <button onclick="restartGame()">Restart</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
+  <script>
+    let scene, camera, renderer;
+    let player, lane = 0;
+    let obstacles = [], coins = [];
+    let speed = 0.2, gameRunning = false;
+    let animationId;
+
+    init();
+
+    function init() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+      renderer = new THREE.WebGLRenderer({antialias: true});
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      // Свет
+      const light = new THREE.DirectionalLight(0xffffff, 1);
+      light.position.set(0,10,10).normalize();
+      scene.add(light);
+
+      // Дорожки
+      const laneGeometry = new THREE.PlaneGeometry(2, 200);
+      const laneMaterial = new THREE.MeshStandardMaterial({color: 0x333333, side: THREE.DoubleSide});
+      for (let i=-1; i<=1; i++) {
+        const laneMesh = new THREE.Mesh(laneGeometry, laneMaterial);
+        laneMesh.rotation.x = -Math.PI/2;
+        laneMesh.position.x = i*2.5;
+        scene.add(laneMesh);
+      }
+
+      // Игрок
+      const playerGeometry = new THREE.BoxGeometry(1,1,1);
+      const playerMaterial = new THREE.MeshStandardMaterial({color: 0x00ff00});
+      player = new THREE.Mesh(playerGeometry, playerMaterial);
+      player.position.set(0,0.5,4);
+      scene.add(player);
+
+      camera.position.set(0,5,10);
+      camera.lookAt(0,0,0);
+
+      window.addEventListener("resize", onWindowResize);
+      document.addEventListener("keydown", onKeyDown);
+    }
+
+    function startGame() {
+      document.getElementById("menu").style.display = "none";
+      gameRunning = true;
+      obstacles = [];
+      coins = [];
+      player.position.set(0,0.5,4);
+      lane = 0;
+      animate();
+    }
+
+    function restartGame() {
+      document.getElementById("gameover").style.display = "none";
+      startGame();
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function onKeyDown(e) {
+      if (!gameRunning) return;
+      if ((e.key === "ArrowLeft" || e.key === "a") && lane > -1) {
+        lane--;
+      } else if ((e.key === "ArrowRight" || e.key === "d") && lane < 1) {
+        lane++;
+      }
+    }
+
+    function spawnObstacle() {
+      const geom = new THREE.BoxGeometry(1,1,1);
+      const mat = new THREE.MeshStandardMaterial({color: 0xff0000});
+      const mesh = new THREE.Mesh(geom, mat);
+      const laneX = laneXpos();
+      mesh.position.set(laneX,0.5,-50);
+      scene.add(mesh);
+      obstacles.push(mesh);
+    }
+
+    function spawnCoin() {
+      const geom = new THREE.SphereGeometry(0.4,16,16);
+      const mat = new THREE.MeshStandardMaterial({color: 0xffff00});
+      const mesh = new THREE.Mesh(geom, mat);
+      const lanes = [-2.5, 0, 2.5];
+      mesh.position.set(lanes[Math.floor(Math.random()*3)],0.5,-50);
+      scene.add(mesh);
+      coins.push(mesh);
+    }
+
+    function laneXpos() {
+      return lane * 2.5;
+    }
+
+    function animate() {
+      animationId = requestAnimationFrame(animate);
+      if (gameRunning) {
+        player.position.x += (laneXpos() - player.position.x)*0.2;
+
+        if (Math.random() < 0.02) spawnObstacle();
+        if (Math.random() < 0.01) spawnCoin();
+
+        obstacles.forEach((obs, i) => {
+          obs.position.z += speed*10*0.1;
+          if (obs.position.z > 10) {
+            scene.remove(obs);
+            obstacles.splice(i,1);
+          }
+          if (Math.abs(obs.position.x - player.position.x) < 1 &&
+              Math.abs(obs.position.z - player.position.z) < 1) {
+            gameOver();
+          }
+        });
+
+        coins.forEach((coin, i) => {
+          coin.position.z += speed*10*0.1;
+          if (coin.position.z > 10) {
+            scene.remove(coin);
+            coins.splice(i,1);
+          }
+        });
+      }
+      renderer.render(scene,camera);
+    }
+
+    function gameOver() {
+      cancelAnimationFrame(animationId);
+      gameRunning = false;
+      document.getElementById("gameover").style.display = "flex";
+    }
+  </script>
+</body>
+</html>
